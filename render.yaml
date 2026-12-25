@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: tomato-live
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: EVAL_MODE
+        value: "true"
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_PATH
+        value: /tmp/tomato.db
