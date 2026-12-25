@@ -75,6 +75,33 @@ moves to the next-nearest rider, and a late accept answers 409 `offer_expired`.
 candidate query ignores riders whose last ping is older than the window, and the
 same check runs again at assignment time.
 
+## Payment webhook verification
+
+The provider signs `t=<unix seconds>,v1=<hex hmac sha256 of "<t>.<raw body>">`.
+`app/payments.py` checks, in this order:
+
+1. the header parses into `t` and `v1` — otherwise 400;
+2. the HMAC matches, compared with `hmac.compare_digest` — otherwise 401;
+3. the timestamp is within 300 seconds of now — otherwise 401, so a captured
+   request cannot be replayed a day later;
+4. the body is JSON with an `id` — otherwise 400 or 422;
+5. the `id` is not already in `webhook_events` — if it is, the event is
+   acknowledged as `duplicate` and nothing is applied.
+
+Only after all five does `payment.succeeded` set `orders.payment_status`, which
+is the flag the state machine requires before an order can move to `ACCEPTED`.
+A payment for an unknown order is recorded and answered `unknown_order` rather
+than dropped, so reconciliation has a row to look at.
+
+## The eval hooks
+
+`POST /api/eval/actors` exists because the automated suite needs a city in one
+call: N riders already positioned at `near`, N restaurants, N customers, each
+with a role token, and the rider capacity the suite wants to test. `POST
+/api/eval/reset` wipes the tables between runs. Both return 404 unless
+`EVAL_MODE=true`, so the surface is one environment variable away from not
+existing in production.
+
 ## Why SSE and not WebSocket
 
 The stream is one-way: status changes, rider position, ETA. SSE gives that with

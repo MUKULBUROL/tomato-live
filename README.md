@@ -8,6 +8,11 @@ move with an ETA that updates as pings arrive.
 
 Live service: **<LIVE_LINK>** (OpenAPI at `/docs`)
 
+Where to look: this file for what it is and what state it is in,
+[`ARCHITECTURE.md`](ARCHITECTURE.md) for the design and the trade-offs,
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md) for how to run it and what every route and
+every error means.
+
 ## What is here
 
 | Piece | Where | What it does |
@@ -20,6 +25,14 @@ Live service: **<LIVE_LINK>** (OpenAPI at `/docs`)
 | Payments | `app/payments.py` | signed webhook, replay-safe |
 | Support | `app/support.py` | grounded answers over order data through tool calls |
 | Test hooks | `app/main.py` (`/api/eval/*`) | actor factory for the automated suite |
+
+## Documentation
+
+| File | Covers |
+| --- | --- |
+| `README.md` | what is built, feature status, test logins, AI usage log |
+| `ARCHITECTURE.md` | the diagram, the data model, dispatch guarantees, webhook verification, trade-offs |
+| `docs/RUNBOOK.md` | cold start, environment variables, every endpoint in order with curl, the eval hooks, the failure catalogue, troubleshooting |
 
 ## Run it
 
