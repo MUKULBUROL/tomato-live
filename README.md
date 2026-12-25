@@ -125,13 +125,13 @@ Errors are always `{"error": {"code": 409, "message": "offer_expired"}}`.
 | G2 Simulator: 200 orders, 100 moving riders | done | `scripts/simulate.py` |
 | Bonus: batching two orders per rider route | partially | capacity is enforced per rider; offers are still one order at a time |
 | Bonus: surge-aware assignment | not done | |
-| Bonus: rate limiting | not done | |
+| Bonus: rate limiting | done on the unauthenticated routes (login, webhook) | `app/ratelimit.py` |
 
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest tests -q      # 18 passed
+python3 -m pytest tests -q      # 19 passed
 ```
 
 What they cover, in the brief's language: roles and 401/403, one error shape,
@@ -141,8 +141,8 @@ expiry moving to the next rider, a late accept returning `offer_expired`,
 capacity never exceeded, four concurrent accepts of one offer producing exactly
 one assignment, a 20-order 12-rider race with no double assignment and no rider
 over capacity, the tracking stream carrying a snapshot and an ETA, riders
-falling offline after 60 silent seconds, grounded support answers, and delay
-classification.
+falling offline after 60 silent seconds, grounded support answers, delay
+classification, and the login rate limit returning 429.
 
 ## AI usage log
 

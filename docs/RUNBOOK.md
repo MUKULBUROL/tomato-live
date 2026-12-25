@@ -51,6 +51,8 @@ warm with an external ping every 10 minutes if the evaluation window matters.
 | `RIDER_SPEED_MPS` | `6.0` | used for the ETA |
 | `DISPATCH_RETRY_S` | `10` | wait before retrying an order with no riders |
 | `SSE_IDLE_CLOSE_S` | `900` | the tracking stream closes itself after this long without a status change |
+| `RATE_LIMIT_LOGIN_PER_MIN` | `60` | fixed window on `POST /api/auth/login`; 0 disables |
+| `RATE_LIMIT_WEBHOOK_PER_MIN` | `600` | fixed window on the payment webhook; 0 disables |
 
 ---
 
@@ -253,6 +255,7 @@ for dispatch immediately. `GET /api/riders/{id}/offers` then returns
 | `POST /api/payments/webhook` | 422 | `event id is required` | |
 | `POST /api/support/ask` | 422 | `order_id is required` | |
 | `/api/eval/*` | 404 | `not found` | `EVAL_MODE` is off |
+| `POST /api/auth/login`, `POST /api/payments/webhook` | 429 | `rate limit exceeded` | too many calls in a minute from one address; `Retry-After` says how long |
 
 Every error body has the same shape: `{"error": {"code": 409, "message": "..."}}`.
 
@@ -288,7 +291,7 @@ Every error body has the same shape: `{"error": {"code": 409, "message": "..."}}
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest tests -q                      # 18 passed
+python3 -m pytest tests -q                      # 19 passed
 
 # against a running server, eval mode on
 python3 scripts/simulate.py --base http://localhost:8000 --orders 200 --riders 100 --minutes 2

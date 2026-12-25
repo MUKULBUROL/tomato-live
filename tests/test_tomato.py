@@ -371,3 +371,18 @@ def test_support_classifies_delay_for_ops(client):
                          headers={"Authorization": f"Bearer {admin['token']}"}).json()
     assert result["found"] is True
     assert result["reason"] in {"no_rider_available", "on_time", "no_events"}
+
+
+def test_login_is_rate_limited(client):
+    from app import main as main_module
+
+    main_module.login_limiter.reset()
+    main_module.login_limiter.limit = 3
+    try:
+        codes = [client.post("/api/auth/login", json={"role": "customer"}).status_code for _ in range(5)]
+    finally:
+        main_module.login_limiter.limit = settings.login_per_min
+        main_module.login_limiter.reset()
+    assert codes[:3] == [200, 200, 200]
+    assert codes[3] == 429
+    assert codes[4] == 429

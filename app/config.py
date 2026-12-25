@@ -15,6 +15,8 @@ class Settings:
     rider_speed_mps: float = float(os.getenv("RIDER_SPEED_MPS", "6.0"))
     dispatch_retry_s: float = float(os.getenv("DISPATCH_RETRY_S", "10"))
     sse_idle_close_s: float = float(os.getenv("SSE_IDLE_CLOSE_S", "900"))
+    login_per_min: int = int(os.getenv("RATE_LIMIT_LOGIN_PER_MIN", "60"))
+    webhook_per_min: int = int(os.getenv("RATE_LIMIT_WEBHOOK_PER_MIN", "600"))
 
 
 settings = Settings()

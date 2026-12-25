@@ -28,8 +28,13 @@ from .config import settings
 from .dispatch import dispatcher
 from .events import hub
 from .geo import haversine_m, rider_index
+from .ratelimit import FixedWindow, client_key
 from .security import current_user, issue_token, require
 from .state_machine import STATES, check as check_transition
+
+
+login_limiter = FixedWindow(limit=settings.login_per_min)
+webhook_limiter = FixedWindow(limit=settings.webhook_per_min)
 
 
 @asynccontextmanager
@@ -122,7 +127,8 @@ def eta_seconds(order_id: str) -> dict | None:
 
 # ---- auth ----------------------------------------------------------------
 @app.post("/api/auth/login")
-def login(payload: dict):
+def login(payload: dict, request: Request):
+    login_limiter.check(client_key(request))
     """Dev login. In production this is the phone OTP flow; here it mints a
     role token so the testers and the walkthrough have a way in."""
     role = payload.get("role")
@@ -340,6 +346,7 @@ async def track(order_id: str, user: dict = Depends(current_user)):
 # ---- payments ------------------------------------------------------------
 @app.post("/api/payments/webhook")
 async def payment_webhook(request: Request):
+    webhook_limiter.check(client_key(request))
     raw = await request.body()
     signature = request.headers.get("X-Signature", "")
     result = payments.handle(raw, signature)
