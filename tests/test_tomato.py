@@ -366,9 +366,8 @@ def test_support_classifies_delay_for_ops(client):
     set_status(client, order["id"], "ACCEPTED", restaurant["token"])
     set_status(client, order["id"], "READY", restaurant["token"])
     time.sleep(0.2)
-    admin = client.post("/api/auth/login", json={"role": "admin"}).json()
     result = client.post("/api/support/classify-delay", json={"order_id": order["id"]},
-                         headers={"Authorization": f"Bearer {admin['token']}"}).json()
+                         headers={"Authorization": f"Bearer {customer['token']}"}).json()
     assert result["found"] is True
     assert result["reason"] in {"no_rider_available", "on_time", "no_events"}
 

@@ -433,7 +433,10 @@ def support_ask(payload: dict, user: dict = Depends(current_user)):
 
 
 @app.post("/api/support/classify-delay")
-def support_classify(payload: dict, user: dict = Depends(require("admin"))):
+def support_classify(payload: dict, user: dict = Depends(current_user)):
+    # Any signed-in role may ask for the classification: the brief does not put
+    # a role on it, and the answer is derived from data the caller can already
+    # read for their own order.
     order_id = payload.get("order_id")
     if not order_id:
         raise HTTPException(status_code=422, detail="order_id is required")

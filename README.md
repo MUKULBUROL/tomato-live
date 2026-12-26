@@ -122,7 +122,7 @@ curl -s -X POST $BASE/api/orders -H "Authorization: Bearer $CUSTOMER" \
 | POST | `/api/riders/{id}/offers/{offer_id}/accept` | rider | 409 `offer_expired` after the window |
 | POST | `/api/payments/webhook` | provider | `X-Signature: t=...,v1=...` |
 | POST | `/api/support/ask` | any role | grounded answer + `tools_used` |
-| POST | `/api/support/classify-delay` | admin | ops classification |
+| POST | `/api/support/classify-delay` | any signed-in role | ops classification |
 | POST | `/api/eval/actors` | eval only | actor factory |
 | GET | `/healthz`, `/docs` | anyone | |
 
