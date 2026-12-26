@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import db, payments, support
 from .config import settings
@@ -208,6 +210,66 @@ def create_order(
     log_event(order_id, "PLACED", user["sub"])
     dispatcher.publish_order(order_id, "status", status="PLACED")
     return order_json(fetch_order(order_id))
+
+
+@app.get("/api/orders")
+def list_orders(user: dict = Depends(current_user), limit: int = 100):
+    """What the console reads. Scoped by role: admin sees the city, everyone
+    else sees their own slice."""
+    role = user.get("role")
+    if role == "admin":
+        rows = db.query("SELECT * FROM orders ORDER BY created_at DESC LIMIT ?", (limit,))
+    elif role == "restaurant":
+        rows = db.query("SELECT * FROM orders WHERE restaurant_id = ? ORDER BY created_at DESC LIMIT ?",
+                        (user.get("restaurant_id"), limit))
+    elif role == "rider":
+        rows = db.query("SELECT * FROM orders WHERE rider_id = ? ORDER BY created_at DESC LIMIT ?",
+                        (user.get("rider_id"), limit))
+    else:
+        rows = db.query("SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT ?",
+                        (user["sub"], limit))
+    return {"orders": [order_json(row) for row in rows]}
+
+
+@app.get("/api/riders")
+def list_riders(user: dict = Depends(current_user)):
+    if user.get("role") not in {"admin", "restaurant"}:
+        if user.get("role") == "rider":
+            rows = db.query("SELECT * FROM riders WHERE id = ?", (user.get("rider_id"),))
+        else:
+            raise HTTPException(status_code=403, detail="requires role: admin, restaurant or rider")
+    else:
+        rows = db.query("SELECT * FROM riders ORDER BY name ASC")
+    now = time.time()
+    out = []
+    for row in rows:
+        position = rider_index.position(row["id"])
+        active = db.one(
+            "SELECT COUNT(*) AS n FROM orders WHERE rider_id = ? AND status IN ('READY','PICKED_UP')",
+            (row["id"],),
+        )["n"]
+        out.append({
+            "id": row["id"],
+            "name": row["name"],
+            "capacity": row["capacity"],
+            "active_orders": active,
+            "lat": position[0] if position else row["lat"],
+            "lng": position[1] if position else row["lng"],
+            "ping_age_s": round(now - (row["last_ping"] or 0), 1) if row["last_ping"] else None,
+            "status": "online" if row["last_ping"] and now - row["last_ping"] <= settings.rider_offline_after_s else "offline",
+        })
+    return {"riders": out}
+
+
+@app.get("/api/orders/{order_id}/events")
+def get_order_events(order_id: str, user: dict = Depends(current_user)):
+    row = fetch_order(order_id)
+    authorise_order(row, user)
+    rows = db.query("SELECT status, actor, note, at FROM order_events WHERE order_id = ? ORDER BY at ASC",
+                    (order_id,))
+    return {"order_id": order_id, "events": [
+        {"status": r["status"], "actor": r["actor"], "note": r["note"], "at": r["at"]} for r in rows
+    ]}
 
 
 @app.get("/api/orders/{order_id}")
@@ -442,21 +504,33 @@ def healthz():
     }
 
 
-@app.get("/", response_class=HTMLResponse)
-def landing():
-    orders = db.one("SELECT COUNT(*) AS n FROM orders")
-    riders = db.one("SELECT COUNT(*) AS n FROM riders")
-    pending = db.one("SELECT COUNT(*) AS n FROM offers WHERE status = 'pending'")
-    return f"""<!doctype html><html><head><meta charset="utf-8"><title>Tomato Live</title>
-<style>body{{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1rem}}
-code{{background:#f2f2f2;padding:.1rem .3rem;border-radius:4px}}</style></head><body>
-<h1>Tomato Live</h1>
-<p>Order dispatch and live tracking backend. Orders in: <b>{orders['n']}</b>,
-riders: <b>{riders['n']}</b>, live offers: <b>{pending['n']}</b>.</p>
-<p><a href="/docs">OpenAPI docs</a> · <a href="/healthz">health</a></p>
-<p>Dispatch runs in a background worker: a ready order is offered to the nearest
-available rider, and the offer expires after 30 seconds if nobody takes it.</p>
-</body></html>"""
+@app.get("/api", response_class=JSONResponse)
+def api_index():
+    """Machine-readable summary; the console itself is served from web/ at /."""
+    return {
+        "service": "Tomato Live",
+        "docs": "/docs",
+        "health": "/healthz",
+        "metrics": "/metrics",
+        "console": "/",
+        "endpoints": [
+            "POST /api/orders",
+            "GET /api/orders",
+            "GET /api/orders/{id}",
+            "POST /api/orders/{id}/status",
+            "GET /api/orders/{id}/events",
+            "GET /api/orders/{id}/track",
+            "GET /api/riders",
+            "POST /api/riders/{id}/location",
+            "GET /api/riders/{id}/offers",
+            "POST /api/riders/{id}/offers/{offer_id}/accept",
+            "POST /api/payments/webhook",
+            "POST /api/support/ask",
+            "POST /api/support/classify-delay",
+            "POST /api/eval/actors",
+            "POST /api/eval/reset",
+        ],
+    }
 
 
 @app.exception_handler(HTTPException)
@@ -467,3 +541,10 @@ async def error_shape(request: Request, exc: HTTPException):
         content={"error": {"code": exc.status_code, "message": exc.detail}},
         headers=getattr(exc, "headers", None),
     )
+
+
+# The console. Mounted last so every API route above wins; html=True serves
+# index.html at /.
+_web_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+if os.path.isdir(_web_dir):
+    app.mount("/", StaticFiles(directory=_web_dir, html=True), name="web")
