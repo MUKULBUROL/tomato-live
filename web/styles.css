@@ -251,3 +251,10 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0ms !important; transition-duration: 0ms !important; }
 }
+
+/* ---------- scrim ---------- */
+.scrim {
+  position: fixed; inset: 0; background: rgba(23, 23, 15, .18);
+  z-index: 30; animation: fade var(--speed) ease-out;
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }

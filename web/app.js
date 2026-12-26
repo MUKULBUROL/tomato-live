@@ -628,6 +628,7 @@ function demoSteps() {
     },
     {
       title: 'Try to accept it before payment',
+      expect: [409],
       what: 'M6: an order cannot move to ACCEPTED until payment succeeds. The API refuses with 409.',
       run: async () => {
         const result = await api('POST', `/api/orders/${state.selectedOrderId}/status`, { body: { status: 'ACCEPTED' }, token: restaurant()?.token });
@@ -761,6 +762,7 @@ function openDemo(force = false) {
   demoReturnFocus = document.activeElement;
   drawer.hidden = false;
   state.demo.open = true;
+  document.getElementById('scrim').hidden = false;
   document.getElementById('run-demo').focus();
   if (!state.demo.steps.length || force) {
     state.demo.steps = demoSteps().map((s) => ({ ...s, status: 'idle', result: null }));
@@ -771,6 +773,7 @@ function openDemo(force = false) {
 
 function closeDemo() {
   document.getElementById('demo').hidden = true;
+  document.getElementById('scrim').hidden = true;
   state.demo.open = false;
   document.getElementById('open-demo').setAttribute('aria-expanded', 'false');
   if (demoReturnFocus && demoReturnFocus.focus) demoReturnFocus.focus();
@@ -798,7 +801,9 @@ async function runDemo() {
     step.status = 'running';
     renderDemo();
     const result = await step.run();
-    const failed = !result || result.status >= 400 || result.status === 0;
+    const expected = step.expect || null;
+    const failed = !result || result.status === 0
+      || (expected ? !expected.includes(result.status) : result.status >= 400);
     step.status = failed ? 'failed' : 'done';
     step.result = result;
     renderDemo();
@@ -814,6 +819,7 @@ async function runDemo() {
 
 function bind() {
   document.getElementById('open-demo').addEventListener('click', () => openDemo());
+  document.getElementById('scrim').addEventListener('click', closeDemo);
   document.getElementById('close-demo').addEventListener('click', closeDemo);
   document.getElementById('run-demo').addEventListener('click', runDemo);
   document.getElementById('reset-demo').addEventListener('click', () => {
@@ -848,7 +854,12 @@ async function boot() {
   await refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 5000);
   const seen = localStorage.getItem('tomato-demo-seen');
-  if (!seen) {
+  const params = new URLSearchParams(location.search);
+  if (params.get('demo') === 'run') {
+    // QA hook: used to capture the guided run without a human clicking.
+    openDemo();
+    await runDemo();
+  } else if (params.get('demo') !== 'off' && !seen) {
     openDemo();
     localStorage.setItem('tomato-demo-seen', '1');
   }
