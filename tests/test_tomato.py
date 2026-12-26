@@ -386,3 +386,29 @@ def test_login_is_rate_limited(client):
     assert codes[:3] == [200, 200, 200]
     assert codes[3] == 429
     assert codes[4] == 429
+
+
+def test_two_waiting_orders_do_not_stack_offers_on_one_rider(client):
+    """The nearest rider takes one offer at a time; the second order must ask
+    somebody else instead of piling a second offer on the same phone."""
+    world = actors(client, riders=2)
+    customer, restaurant = world["customers"][0], world["restaurants"][0]
+    near_rider, other = world["riders"]
+    ping(client, near_rider, 12.9717, 77.5947)
+    ping(client, other, 12.9760, 77.5990)
+
+    orders = []
+    for index in range(2):
+        order = create_order(client, customer, restaurant["id"], f"k-fanout-{index}").json()
+        pay(client, order["id"])
+        set_status(client, order["id"], "ACCEPTED", restaurant["token"])
+        orders.append(order["id"])
+    for order_id in orders:
+        set_status(client, order_id, "READY", restaurant["token"])
+
+    time.sleep(0.6)
+    first = wait_for_offer(client, near_rider, timeout=2.0)
+    second = wait_for_offer(client, other, timeout=2.0)
+    assert first is not None
+    assert second is not None
+    assert first["order_id"] != second["order_id"]

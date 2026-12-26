@@ -98,9 +98,18 @@ class Dispatcher:
     def available_riders(self, lat: float, lng: float, exclude: set[str]) -> list[tuple[str, float]]:
         now = time.time()
         rows = db.query("SELECT id, capacity, last_ping FROM riders")
+        # A rider already holding an unexpired offer is not available: without
+        # this, every waiting order picks the same nearest rider and 100 offers
+        # land on one phone while the rest of the fleet sits idle.
+        busy_with_offer = {
+            row["rider_id"]
+            for row in db.query(
+                "SELECT rider_id FROM offers WHERE status = 'pending' AND expires_at >= ?", (now,)
+            )
+        }
         candidates = {}
         for row in rows:
-            if row["id"] in exclude:
+            if row["id"] in exclude or row["id"] in busy_with_offer:
                 continue
             last_ping = row["last_ping"] or 0
             if now - last_ping > settings.rider_offline_after_s:

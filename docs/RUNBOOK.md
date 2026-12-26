@@ -291,7 +291,7 @@ Every error body has the same shape: `{"error": {"code": 409, "message": "..."}}
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest tests -q                      # 19 passed
+python3 -m pytest tests -q                      # 20 passed
 
 # against a running server, eval mode on
 python3 scripts/simulate.py --base http://localhost:8000 --orders 200 --riders 100 --minutes 2

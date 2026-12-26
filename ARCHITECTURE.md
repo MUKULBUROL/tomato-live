@@ -67,6 +67,12 @@ stick, someone else won and the loser gets a 409.
 assigns, and checked again before an offer is even created, so a rider carrying
 two orders is not offered a third.
 
+**One live offer per rider.** A rider holding an unexpired offer is not a
+candidate for another order. Without that rule every waiting order picks the
+same nearest rider and the fleet sits idle: in a 120-order 60-rider load run it
+meant 22% assigned and 123 expired offers, and with the rule the same run
+assigned all 120 with no rider over capacity.
+
 **An offer expires in 30 seconds.** The worker waits on an `asyncio.Event` with
 `wait_for(timeout=30)`. On timeout the offer is marked `expired`, the order
 moves to the next-nearest rider, and a late accept answers 409 `offer_expired`.

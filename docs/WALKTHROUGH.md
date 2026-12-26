@@ -74,7 +74,8 @@ the bonus item that is only half done.
 
 ## Numbers to have ready
 
-- 19 tests, all passing, about 14 seconds.
+- 20 tests, all passing, about 15 seconds.
 - Simulator: 200 orders, 100 moving riders, one command.
+- Load run: 120 orders, 60 riders, 100% assigned, max 2 orders per rider, zero double assignment.
 - Offer window 30s, offline at 60s silence, capacity 2, radius 3km.
 - Live link reports its own state at `/healthz`.

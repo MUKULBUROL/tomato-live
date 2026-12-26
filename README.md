@@ -131,7 +131,7 @@ Errors are always `{"error": {"code": 409, "message": "offer_expired"}}`.
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest tests -q      # 19 passed
+python3 -m pytest tests -q      # 20 passed
 ```
 
 What they cover, in the brief's language: roles and 401/403, one error shape,
@@ -142,7 +142,8 @@ capacity never exceeded, four concurrent accepts of one offer producing exactly
 one assignment, a 20-order 12-rider race with no double assignment and no rider
 over capacity, the tracking stream carrying a snapshot and an ETA, riders
 falling offline after 60 silent seconds, grounded support answers, delay
-classification, and the login rate limit returning 429.
+classification, the login rate limit returning 429, and two waiting orders not
+stacking their offers on the same rider.
 
 ## AI usage log
 
@@ -168,6 +169,12 @@ The brief allows any AI tool and asks where it helped. This is that log.
   passed for the wrong reason (the SSE test hung until the stream got an idle
   close, and the dispatch race test only became meaningful once riders actually
   accepted offers).
+- **What load testing found that the tests did not.** The first dispatch version
+  picked the nearest available rider without asking whether that rider already
+  had an unexpired offer. With 120 orders and 60 riders, 22% were assigned and
+  123 offers expired: every waiting order had queued onto the same nearest
+  rider. Excluding riders holding a live offer took the same run to 120 of 120
+  assigned, with no rider over capacity. That is now a test too.
 
 ## Known limits
 
