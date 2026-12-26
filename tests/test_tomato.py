@@ -19,8 +19,11 @@ from app.main import app
 
 @pytest.fixture()
 def client():
+    from app.geo import rider_index
+
     with TestClient(app) as c:
         db.reset()
+        rider_index.clear()
         yield c
 
 
@@ -461,3 +464,130 @@ def test_console_is_served_at_root(client):
     assert "app.js" in page.text
     assert client.get("/app.js").status_code == 200
     assert client.get("/styles.css").status_code == 200
+
+
+# ---- regression tests for hardening fixes --------------------------------
+def test_eval_reset_clears_rider_index(client):
+    from app.geo import rider_index
+
+    actors(client, riders=3)
+    assert rider_index.size() == 3
+    response = client.post("/api/eval/reset")
+    assert response.status_code == 200
+    assert rider_index.size() == 0
+
+
+def test_rider_index_rebuilds_on_boot(client):
+    from app.geo import rider_index
+    from app.main import _rebuild_rider_index
+
+    world = actors(client, riders=2)
+    ping(client, world["riders"][0], 12.9720, 77.5950)
+    rider_index.clear()
+    assert rider_index.size() == 0
+    _rebuild_rider_index()
+    assert rider_index.size() == 2
+    assert rider_index.position(world["riders"][0]["id"])[:2] == (12.9720, 77.5950)
+
+
+def test_concurrent_webhook_replay_returns_duplicate(client):
+    world = actors(client)
+    order = create_order(client, world["customers"][0], world["restaurants"][0]["id"], "k-wh-race").json()
+    body = json.dumps({
+        "id": "evt_parallel_1",
+        "type": "payment.succeeded",
+        "data": {"order_id": order["id"], "amount": order["total"]},
+    }).encode()
+    header = payments.sign(body)
+    statuses = []
+    outcomes = []
+
+    def send():
+        resp = client.post("/api/payments/webhook", content=body,
+                           headers={"X-Signature": header, "Content-Type": "application/json"})
+        statuses.append(resp.status_code)
+        outcomes.append(resp.json().get("status"))
+
+    threads = [threading.Thread(target=send) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert all(code == 200 for code in statuses), statuses
+    assert outcomes.count("processed") == 1, outcomes
+    assert outcomes.count("duplicate") == 3, outcomes
+
+
+def test_idempotency_key_is_scoped_per_customer(client):
+    world = actors(client, riders=0, restaurants=1, customers=2)
+    rest_id = world["restaurants"][0]["id"]
+    c1, c2 = world["customers"]
+    first = create_order(client, c1, rest_id, "shared-key")
+    second = create_order(client, c2, rest_id, "shared-key")
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+
+
+def test_admin_can_cancel_ready_order_but_customer_cannot(client):
+    world = actors(client, riders=0)
+    customer, restaurant = world["customers"][0], world["restaurants"][0]
+    admin_token = client.post("/api/auth/login", json={"role": "admin"}).json()["token"]
+    order = create_order(client, customer, restaurant["id"], "k-admin-cancel").json()
+    pay(client, order["id"])
+    set_status(client, order["id"], "ACCEPTED", restaurant["token"])
+    set_status(client, order["id"], "READY", restaurant["token"])
+    assert set_status(client, order["id"], "CANCELLED", customer["token"]).status_code == 403
+    assert set_status(client, order["id"], "CANCELLED", admin_token).status_code == 200
+
+
+def test_validation_error_uses_consistent_envelope(client):
+    world = actors(client, riders=0)
+    response = client.post(
+        "/api/orders",
+        json={"restaurant_id": "res_1", "total": -5, "drop": {"lat": 12.9, "lng": 77.5}},
+        headers={"Authorization": f"Bearer {world['customers'][0]['token']}", "Idempotency-Key": "k-neg"},
+    )
+    assert response.status_code == 422
+    assert set(response.json()["error"]) == {"code", "message"}
+
+
+def test_malformed_jwt_payload_returns_401(client):
+    import base64
+
+    header = base64.urlsafe_b64encode(b'{"alg":"HS256","typ":"JWT"}').decode().rstrip("=")
+    payload = base64.urlsafe_b64encode(b"not-json").decode().rstrip("=")
+    signing_input = f"{header}.{payload}"
+    sig = base64.urlsafe_b64encode(
+        hmac.new(settings.jwt_secret.encode(), signing_input.encode(), hashlib.sha256).digest()
+    ).decode().rstrip("=")
+    bad_token = f"{signing_input}.{sig}"
+    resp = client.get("/api/orders/ord_1", headers={"Authorization": f"Bearer {bad_token}"})
+    assert resp.status_code == 401
+    assert set(resp.json()["error"]) == {"code", "message"}
+
+
+def test_classify_delay_is_authorised(client):
+    world = actors(client, riders=0, customers=2)
+    c1, c2 = world["customers"]
+    order = create_order(client, c1, world["restaurants"][0]["id"], "k-delay-auth").json()
+    denied = client.post(
+        "/api/support/classify-delay",
+        json={"order_id": order["id"]},
+        headers={"Authorization": f"Bearer {c2['token']}"},
+    )
+    assert denied.status_code == 403
+    allowed = client.post(
+        "/api/support/classify-delay",
+        json={"order_id": order["id"]},
+        headers={"Authorization": f"Bearer {c1['token']}"},
+    )
+    assert allowed.status_code == 200
+
+
+def test_openapi_has_request_schemas(client):
+    spec = client.get("/openapi.json").json()
+    assert "CreateOrderRequest" in spec["components"]["schemas"]
+    assert "EvalActorsRequest" in spec["components"]["schemas"]
+    assert "LatLng" in spec["components"]["schemas"]

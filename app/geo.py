@@ -83,5 +83,10 @@ class RiderIndex:
         with self._lock:
             return len(self._pos)
 
+    def clear(self) -> None:
+        with self._lock:
+            self._grid.clear()
+            self._pos.clear()
+
 
 rider_index = RiderIndex()

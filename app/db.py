@@ -6,6 +6,7 @@ trade-off is documented in ARCHITECTURE.md: a second replica needs Postgres.
 """
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 import time
@@ -50,7 +51,7 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_status TEXT NOT NULL DEFAULT 'pending',
     total REAL NOT NULL,
     currency TEXT NOT NULL DEFAULT 'INR',
-    idempotency_key TEXT UNIQUE,
+    idempotency_key TEXT,
     pickup_lat REAL,
     pickup_lng REAL,
     drop_lat REAL,
@@ -59,6 +60,8 @@ CREATE TABLE IF NOT EXISTS orders (
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS orders_customer_idempotency_idx
+    ON orders(customer_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS offers (
     id TEXT PRIMARY KEY,
     order_id TEXT NOT NULL,
@@ -146,6 +149,19 @@ def executemany(sql: str, rows: list[tuple]) -> None:
     with _lock:
         conn.executemany(sql, rows)
         conn.commit()
+
+
+@contextlib.contextmanager
+def transaction():
+    """Hold the SQLite lock across a read-check-write sequence."""
+    conn = connect()
+    with _lock:
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
 
 
 def new_id(prefix: str) -> str:

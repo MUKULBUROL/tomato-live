@@ -65,21 +65,37 @@ def handle(raw_body: bytes, signature: str) -> dict:
     data = event.get("data") or {}
     order_id = data.get("order_id")
     amount = data.get("amount")
-    db.execute(
-        "INSERT INTO webhook_events (id, type, order_id, amount, received_at) VALUES (?, ?, ?, ?, ?)",
-        (event_id, event.get("type"), order_id, amount, db.now()),
-    )
+    if amount is not None:
+        try:
+            amount_val = float(amount)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="invalid payment amount")
+        if amount_val < 0:
+            raise HTTPException(status_code=422, detail="payment amount must be non-negative")
+    else:
+        amount_val = None
 
-    if event.get("type") == "payment.succeeded" and order_id:
-        order = db.one("SELECT id, status, total FROM orders WHERE id = ?", (order_id,))
-        if order is None:
-            # a payment for an order we do not know is recorded, not applied
-            return {"status": "unknown_order", "id": event_id}
-        db.execute(
-            "UPDATE orders SET payment_status = 'succeeded', updated_at = ? WHERE id = ?",
-            (db.now(), order_id),
+    with db.transaction() as conn:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO webhook_events (id, type, order_id, amount, received_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (event_id, event.get("type"), order_id, amount_val, db.now()),
         )
-        return {"status": "processed", "id": event_id, "order_id": order_id}
+        if cur.rowcount == 0:
+            return {"status": "duplicate", "id": event_id}
+
+        if event.get("type") == "payment.succeeded" and order_id:
+            order = conn.execute(
+                "SELECT id, status, total FROM orders WHERE id = ?", (order_id,)
+            ).fetchone()
+            if order is None:
+                # a payment for an order we do not know is recorded, not applied
+                return {"status": "unknown_order", "id": event_id}
+            conn.execute(
+                "UPDATE orders SET payment_status = 'succeeded', updated_at = ? WHERE id = ?",
+                (db.now(), order_id),
+            )
+            return {"status": "processed", "id": event_id, "order_id": order_id}
 
     return {"status": "ignored", "id": event_id, "type": event.get("type")}
 

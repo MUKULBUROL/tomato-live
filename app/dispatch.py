@@ -107,6 +107,16 @@ class Dispatcher:
                 "SELECT rider_id FROM offers WHERE status = 'pending' AND expires_at >= ?", (now,)
             )
         }
+        placeholders = ",".join("?" * len(ACTIVE_STATES))
+        active_counts = {
+            row["rider_id"]: int(row["n"])
+            for row in db.query(
+                f"SELECT rider_id, COUNT(*) AS n FROM orders"
+                f" WHERE rider_id IS NOT NULL AND status IN ({placeholders})"
+                f" GROUP BY rider_id",
+                ACTIVE_STATES,
+            )
+        }
         candidates = {}
         for row in rows:
             if row["id"] in exclude or row["id"] in busy_with_offer:
@@ -114,7 +124,7 @@ class Dispatcher:
             last_ping = row["last_ping"] or 0
             if now - last_ping > settings.rider_offline_after_s:
                 continue
-            if self.active_orders(row["id"]) >= int(row["capacity"]):
+            if active_counts.get(row["id"], 0) >= int(row["capacity"]):
                 continue
             candidates[row["id"]] = True
         return rider_index.near(lat, lng, settings.dispatch_radius_m, candidates.keys())
@@ -160,6 +170,10 @@ class Dispatcher:
                     if fresh is None or fresh["status"] != "READY" or fresh["rider_id"]:
                         return
                     tried = self._already_offered(order_id)
+                    # If every available rider in radius was already tried and
+                    # timed out, start a fresh round rather than spinning forever.
+                    if tried and not self.available_riders(lat, lng, tried):
+                        tried = set()
                     continue
 
                 rider_id, distance = candidates[0]
@@ -179,8 +193,8 @@ class Dispatcher:
                 finally:
                     self._offer_events.pop(offer_id, None)
 
-                # accepted: the accept endpoint already reserved the slot
-                self.publish_order(order_id, "rider_assigned", rider_id=rider_id, offer_id=offer_id)
+                # accepted: accept_offer() already reserved the slot and
+                # published the rider_assigned event.
                 return
 
     def _create_offer(self, order_id: str, rider_id: str, distance_m: float) -> str:
@@ -203,38 +217,55 @@ class Dispatcher:
     # acceptance ----------------------------------------------------------
     def accept_offer(self, rider_id: str, offer_id: str) -> dict:
         """Called by the accept endpoint. Returns the assigned order or raises."""
-        offer = db.one("SELECT * FROM offers WHERE id = ?", (offer_id,))
-        if offer is None or offer["rider_id"] != rider_id:
-            raise LookupError("offer_not_found")
-        if offer["status"] != "pending":
-            raise ValueError(f"offer_{offer['status']}")
-        if time.time() > offer["expires_at"]:
-            db.execute("UPDATE offers SET status = 'expired', resolved_at = ? WHERE id = ?",
-                       (time.time(), offer_id))
-            raise TimeoutError("offer_expired")
-
-        order = db.one("SELECT * FROM orders WHERE id = ?", (offer["order_id"],))
-        if order is None:
-            raise LookupError("order_not_found")
-        if order["rider_id"]:
-            db.execute("UPDATE offers SET status = 'lost', resolved_at = ? WHERE id = ?",
-                       (time.time(), offer_id))
-            raise ValueError("order_already_assigned")
-        if order["status"] != "READY":
-            raise ValueError(f"order_{order['status'].lower()}")
-
-        capacity_row = db.one("SELECT capacity FROM riders WHERE id = ?", (rider_id,))
-        capacity = int(capacity_row["capacity"]) if capacity_row else settings.default_rider_capacity
-        if self.active_orders(rider_id) >= capacity:
-            raise ValueError("rider_at_capacity")
-
         now = time.time()
-        db.execute("UPDATE offers SET status = 'accepted', resolved_at = ? WHERE id = ?", (now, offer_id))
-        db.execute("UPDATE orders SET rider_id = ?, updated_at = ? WHERE id = ? AND rider_id IS NULL",
-                   (rider_id, now, order["id"]))
-        assigned = db.one("SELECT * FROM orders WHERE id = ?", (order["id"],))
-        if assigned["rider_id"] != rider_id:
-            raise ValueError("order_already_assigned")
+        with db.transaction() as conn:
+            offer = conn.execute("SELECT * FROM offers WHERE id = ?", (offer_id,)).fetchone()
+            if offer is None or offer["rider_id"] != rider_id:
+                raise LookupError("offer_not_found")
+            if offer["status"] != "pending":
+                raise ValueError(f"offer_{offer['status']}")
+            if now > offer["expires_at"]:
+                conn.execute("UPDATE offers SET status = 'expired', resolved_at = ? WHERE id = ? AND status = 'pending'",
+                             (now, offer_id))
+                conn.commit()
+                raise TimeoutError("offer_expired")
+
+            order = conn.execute("SELECT * FROM orders WHERE id = ?", (offer["order_id"],)).fetchone()
+            if order is None:
+                raise LookupError("order_not_found")
+            if order["rider_id"]:
+                conn.execute("UPDATE offers SET status = 'lost', resolved_at = ? WHERE id = ? AND status = 'pending'",
+                             (now, offer_id))
+                conn.commit()
+                raise ValueError("order_already_assigned")
+            if order["status"] != "READY":
+                raise ValueError(f"order_{order['status'].lower()}")
+
+            capacity_row = conn.execute("SELECT capacity FROM riders WHERE id = ?", (rider_id,)).fetchone()
+            capacity = int(capacity_row["capacity"]) if capacity_row else settings.default_rider_capacity
+            active_row = conn.execute(
+                f"SELECT COUNT(*) AS n FROM orders WHERE rider_id = ? AND status IN ({','.join('?' * len(ACTIVE_STATES))})",
+                (rider_id, *ACTIVE_STATES),
+            ).fetchone()
+            if (int(active_row["n"]) if active_row else 0) >= capacity:
+                raise ValueError("rider_at_capacity")
+
+            offer_cur = conn.execute(
+                "UPDATE offers SET status = 'accepted', resolved_at = ? WHERE id = ? AND status = 'pending'",
+                (now, offer_id),
+            )
+            if offer_cur.rowcount != 1:
+                raise ValueError("offer_already_resolved")
+            order_cur = conn.execute(
+                "UPDATE orders SET rider_id = ?, updated_at = ? WHERE id = ? AND rider_id IS NULL",
+                (rider_id, now, order["id"]),
+            )
+            if order_cur.rowcount != 1:
+                conn.execute("UPDATE offers SET status = 'lost', resolved_at = ? WHERE id = ?",
+                             (now, offer_id))
+                conn.commit()
+                raise ValueError("order_already_assigned")
+            assigned = conn.execute("SELECT * FROM orders WHERE id = ?", (order["id"],)).fetchone()
 
         event = self._offer_events.get(offer_id)
         if event is not None and self._loop is not None:

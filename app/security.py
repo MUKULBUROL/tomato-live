@@ -6,6 +6,7 @@ token; the role decides which endpoints are reachable.
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -51,10 +52,19 @@ def decode_token(token: str) -> dict:
     except ValueError:
         raise HTTPException(status_code=401, detail="malformed token")
     signing_input = f"{header_b64}.{payload_b64}"
+    try:
+        raw_sig = _unb64(signature_b64)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=401, detail="malformed token signature")
     expected = hmac.new(settings.jwt_secret.encode(), signing_input.encode(), hashlib.sha256).digest()
-    if not hmac.compare_digest(expected, _unb64(signature_b64)):
+    if not hmac.compare_digest(expected, raw_sig):
         raise HTTPException(status_code=401, detail="bad signature")
-    payload = json.loads(_unb64(payload_b64))
+    try:
+        payload = json.loads(_unb64(payload_b64))
+    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=401, detail="malformed token payload")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=401, detail="malformed token payload")
     if payload.get("exp", 0) < time.time():
         raise HTTPException(status_code=401, detail="token expired")
     return payload

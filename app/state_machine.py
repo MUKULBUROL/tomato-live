@@ -16,8 +16,8 @@ STATES = ["PLACED", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED", "CANCELLED"]
 TRANSITIONS: dict[str, set[str]] = {
     "PLACED": {"ACCEPTED", "CANCELLED"},
     "ACCEPTED": {"READY", "CANCELLED"},
-    "READY": {"PICKED_UP"},
-    "PICKED_UP": {"DELIVERED"},
+    "READY": {"PICKED_UP", "CANCELLED"},
+    "PICKED_UP": {"DELIVERED", "CANCELLED"},
     "DELIVERED": set(),
     "CANCELLED": set(),
 }
