@@ -67,6 +67,8 @@ def order_json(row) -> dict:
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "delay_reason": row["delay_reason"],
+        "pickup": {"lat": row["pickup_lat"], "lng": row["pickup_lng"]},
+        "drop": {"lat": row["drop_lat"], "lng": row["drop_lng"]},
     }
 
 

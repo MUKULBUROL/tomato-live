@@ -144,7 +144,7 @@
         <div class="card">
           <div class="card-head"><h2>Send a webhook</h2></div>
           <form id="pay-form" class="form">
-            <label>Order <select id="pay-order"></select></label>
+            <label>Order <select id="pay-order" name="order_id"></select></label>
             <label>Event id <input name="event_id" value="evt_demo_1"></label>
             <label>Amount <input name="amount" type="number" value="249"></label>
             <label class="check"><input type="checkbox" name="forge"> Forge the signature (to see the 401)</label>
@@ -173,7 +173,7 @@
         <div class="card">
           <div class="card-head"><h2>Ask</h2></div>
           <form id="ask-form" class="form">
-            <label>Order <select id="ask-order"></select></label>
+            <label>Order <select id="ask-order" name="order_id"></select></label>
             <label>Question <input name="question" value="where is my order?"></label>
             <div class="chips">
               <button type="button" class="chip" data-q="where is my order?">where is my order?</button>

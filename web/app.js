@@ -75,8 +75,7 @@ const ago = (ts) => {
 };
 
 function pill(value) {
-  const label = String(value || '').toLowerCase();
-  return el('span', { class: `pill ${value}`, text: label === value.toLowerCase() ? value : value });
+  return el('span', { class: `pill ${value}`, text: String(value || '') });
 }
 
 function wire({ method, path, status, data }) {
@@ -201,8 +200,8 @@ function renderOverview() {
 
   const count = document.getElementById('orders-count');
   count.textContent = `${orders.length} total`;
-  document.getElementById('orders-table').replaceChildren(ordersTable(orders, 'orders-table'));
-  document.getElementById('orders-table-2').replaceChildren(ordersTable(orders, 'orders-table-2'));
+  document.getElementById('orders-table').replaceChildren(ordersTable(orders));
+  document.getElementById('orders-table-2').replaceChildren(ordersTable(orders));
 }
 
 function kpi(label, value, qual) {
@@ -213,7 +212,7 @@ function kpi(label, value, qual) {
   ]);
 }
 
-function ordersTable(orders, key) {
+function ordersTable(orders) {
   if (!orders.length) {
     return el('p', { class: 'empty-note', text: 'No orders yet. Run the demo, or place one from the Orders screen.' });
   }
@@ -245,7 +244,7 @@ function ordersTable(orders, key) {
     body.append(row);
   }
   table.append(body);
-  return el('div', { class: 'table-wrap', id: key }, [table]);
+  return table;
 }
 
 /* ------------------------------------------------------------- orders */
@@ -256,7 +255,7 @@ function renderOrders() {
   select.replaceChildren(...(options.length
     ? options.map((r) => el('option', { value: r.id, text: `${r.name || 'restaurant'} (${shortId(r.id)})` }))
     : [el('option', { value: '', text: 'run the demo first' })]));
-  document.getElementById('orders-table-2').replaceChildren(ordersTable(state.orders, 'orders-table-2'));
+  document.getElementById('orders-table-2').replaceChildren(ordersTable(state.orders));
 }
 
 async function submitOrder(event) {
@@ -472,8 +471,8 @@ function drawEta(tick) {
   const order = state.orders.find((o) => o.id === tick.order_id);
   const svg = document.getElementById('track-plot');
   if (!order) return;
-  const pickup = { lat: 12.9716, lng: 77.5946 };
-  const drop = { lat: 12.9750, lng: 77.6000 };
+  const pickup = order.pickup && order.pickup.lat !== null ? order.pickup : { lat: 12.9716, lng: 77.5946 };
+  const drop = order.drop && order.drop.lat !== null ? order.drop : { lat: 12.9750, lng: 77.6000 };
   const points = [pickup, drop, { lat: tick.rider.lat, lng: tick.rider.lng }];
   const lats = points.map((p) => p.lat), lngs = points.map((p) => p.lng);
   const minLat = Math.min(...lats) - 0.002, maxLat = Math.max(...lats) + 0.002;
@@ -755,10 +754,14 @@ function renderDemo() {
   }));
 }
 
+let demoReturnFocus = null;
+
 function openDemo(force = false) {
   const drawer = document.getElementById('demo');
+  demoReturnFocus = document.activeElement;
   drawer.hidden = false;
   state.demo.open = true;
+  document.getElementById('run-demo').focus();
   if (!state.demo.steps.length || force) {
     state.demo.steps = demoSteps().map((s) => ({ ...s, status: 'idle', result: null }));
     renderDemo();
@@ -770,6 +773,19 @@ function closeDemo() {
   document.getElementById('demo').hidden = true;
   state.demo.open = false;
   document.getElementById('open-demo').setAttribute('aria-expanded', 'false');
+  if (demoReturnFocus && demoReturnFocus.focus) demoReturnFocus.focus();
+}
+
+function trapFocus(event) {
+  if (!state.demo.open || event.key !== 'Tab') return;
+  const drawer = document.getElementById('demo');
+  const focusable = [...drawer.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((node) => !node.disabled && node.offsetParent !== null);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
 async function runDemo() {
@@ -817,7 +833,10 @@ function bind() {
     });
   }
   window.addEventListener('hashchange', route);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.demo.open) closeDemo(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.demo.open) closeDemo();
+    trapFocus(e);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state.stream) { state.stream.close(); state.stream = null; }
   });

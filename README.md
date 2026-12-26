@@ -25,6 +25,8 @@ every error means.
 | Payments | `app/payments.py` | signed webhook, replay-safe |
 | Support | `app/support.py` | grounded answers over order data through tool calls |
 | Test hooks | `app/main.py` (`/api/eval/*`) | actor factory for the automated suite |
+| Console | `web/` | the dispatch console served at `/`, plain HTML/CSS/JS |
+| Replay | `scripts/demo_replay.py` | the console's guided run, without a browser |
 
 ## Documentation
 
