@@ -53,6 +53,8 @@ def main():
     parser.add_argument("--orders", type=int, default=200)
     parser.add_argument("--riders", type=int, default=100)
     parser.add_argument("--minutes", type=float, default=2.0)
+    parser.add_argument("--order-gap", type=float, default=0.3)
+    parser.add_argument("--tail", type=float, default=0.0)
     args = parser.parse_args()
 
     lat, lng = 12.9716, 77.5946
@@ -104,10 +106,10 @@ def main():
         call(args.base, "POST", f"/api/orders/{order['id']}/status", {"status": "READY"},
              token=restaurant["token"])
         index += 1
-        time.sleep(0.3)
+        time.sleep(args.order_gap)
 
     print(f"orders created: {created}")
-    time.sleep(min(30, max(5, args.minutes * 30)))
+    time.sleep(args.tail if args.tail else min(30, max(5, args.minutes * 30)))
     stop.set()
     status, health = call(args.base, "GET", "/healthz")
     print("health:", health)
