@@ -26,7 +26,23 @@ every error means.
 | Support | `app/support.py` | grounded answers over order data through tool calls |
 | Test hooks | `app/main.py` (`/api/eval/*`) | actor factory for the automated suite |
 | Console | `web/` | the dispatch console served at `/`, plain HTML/CSS/JS |
+| Design | `docs/FRONTEND-DESIGN.md` | the console's design doc, written before the code |
 | Replay | `scripts/demo_replay.py` | the console's guided run, without a browser |
+
+## The console
+
+The same deployable serves a console at `/`, so the live link is one URL for
+both the API and the thing that exercises it. Plain HTML, CSS and JavaScript,
+61KB total, no framework, no build step.
+
+Eight screens — overview, orders, riders, dispatch, tracking, payments, support,
+API — and a guided run that opens on first load and executes every mandatory
+requirement once against the real API, showing the method, path, status and
+response body for each step. It is not a video of the product; it is the product
+being called.
+
+The design reasoning, the inspiration and the budgets are in
+[`docs/FRONTEND-DESIGN.md`](docs/FRONTEND-DESIGN.md).
 
 ## Documentation
 
@@ -133,7 +149,7 @@ Errors are always `{"error": {"code": 409, "message": "offer_expired"}}`.
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest tests -q      # 20 passed
+python3 -m pytest tests -q      # 24 passed
 ```
 
 What they cover, in the brief's language: roles and 401/403, one error shape,
@@ -171,6 +187,11 @@ The brief allows any AI tool and asks where it helped. This is that log.
   passed for the wrong reason (the SSE test hung until the stream got an idle
   close, and the dispatch race test only became meaningful once riders actually
   accepted offers).
+- **What the console caught.** Three bugs the API tests could not: two elements
+  sharing an id because a table was nested inside the wrapper with the same id,
+  two form selects with no `name` so their values never reached the request, and
+  a guided run that treated its own expected 409s as failures. All three were
+  visible the moment the page ran, and none of them were visible from curl.
 - **What load testing found that the tests did not.** The first dispatch version
   picked the nearest available rider without asking whether that rider already
   had an unexpired offer. With 120 orders and 60 riders, 22% were assigned and

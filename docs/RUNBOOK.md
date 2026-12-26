@@ -287,11 +287,28 @@ Every error body has the same shape: `{"error": {"code": 409, "message": "..."}}
 
 ---
 
-## 9. Tests and load
+## 9. The console
+
+`GET /` serves the console. It is plain static files from `web/`, mounted after
+every API route, so `/docs`, `/healthz` and `/api/*` still win.
+
+- First visit opens the guided run. `?demo=off` suppresses it, `?demo=run` runs
+  it immediately (used for screenshots and QA).
+- The console needs a token for every read. The guided run creates one of each
+  role through `/api/eval/actors`, which is why `EVAL_MODE=true` matters on the
+  deployment.
+- `scripts/demo_replay.py` makes exactly the calls the guided run makes, so the
+  console can be verified without a browser:
+
+```bash
+python3 scripts/demo_replay.py --base http://localhost:8000   # 21/21 checks
+```
+
+## 10. Tests and load
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest tests -q                      # 20 passed
+python3 -m pytest tests -q                      # 24 passed
 
 # against a running server, eval mode on
 python3 scripts/simulate.py --base http://localhost:8000 --orders 200 --riders 100 --minutes 2
@@ -303,7 +320,7 @@ offered. It prints the created count and the health snapshot at the end.
 
 ---
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |

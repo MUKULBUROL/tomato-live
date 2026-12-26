@@ -412,3 +412,53 @@ def test_two_waiting_orders_do_not_stack_offers_on_one_rider(client):
     assert first is not None
     assert second is not None
     assert first["order_id"] != second["order_id"]
+
+
+# ---- console support endpoints ------------------------------------------
+def test_order_list_is_scoped_by_role(client):
+    world = actors(client, riders=1)
+    customer = world["customers"][0]
+    order = create_order(client, customer, world["restaurants"][0]["id"], "k-list").json()
+    admin_login = client.post("/api/auth/login", json={"role": "admin"}).json()
+
+    mine = client.get("/api/orders", headers={"Authorization": f"Bearer {customer['token']}"}).json()
+    assert [o["id"] for o in mine["orders"]] == [order["id"]]
+
+    city = client.get("/api/orders", headers={"Authorization": f"Bearer {admin_login['token']}"}).json()
+    assert order["id"] in [o["id"] for o in city["orders"]]
+
+    rider_view = client.get("/api/orders",
+                            headers={"Authorization": f"Bearer {world['riders'][0]['token']}"}).json()
+    assert rider_view["orders"] == []
+
+
+def test_rider_list_reports_position_and_load(client):
+    world = actors(client, riders=2)
+    admin_login = client.post("/api/auth/login", json={"role": "admin"}).json()
+    ping(client, world["riders"][0])
+    body = client.get("/api/riders", headers={"Authorization": f"Bearer {admin_login['token']}"}).json()
+    assert len(body["riders"]) == 2
+    first = next(r for r in body["riders"] if r["id"] == world["riders"][0]["id"])
+    assert first["status"] == "online"
+    assert first["active_orders"] == 0
+    assert first["capacity"] == 2
+
+
+def test_order_events_endpoint_returns_the_timeline(client):
+    world = actors(client)
+    customer, restaurant = world["customers"][0], world["restaurants"][0]
+    order = create_order(client, customer, restaurant["id"], "k-events").json()
+    pay(client, order["id"])
+    set_status(client, order["id"], "ACCEPTED", restaurant["token"])
+    body = client.get(f"/api/orders/{order['id']}/events",
+                      headers={"Authorization": f"Bearer {customer['token']}"}).json()
+    assert [e["status"] for e in body["events"]] == ["PLACED", "ACCEPTED"]
+
+
+def test_console_is_served_at_root(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "Tomato Live" in page.text
+    assert "app.js" in page.text
+    assert client.get("/app.js").status_code == 200
+    assert client.get("/styles.css").status_code == 200
