@@ -6,7 +6,7 @@ nearest available rider within seconds, no order is ever offered to two riders
 at once, no rider is loaded past capacity, and the customer watches the rider
 move with an ETA that updates as pings arrive.
 
-Live service: **<LIVE_LINK>** (OpenAPI at `/docs`)
+Live service: **https://tomato-live-h0we.onrender.com** (OpenAPI at [`/docs`](https://tomato-live-h0we.onrender.com/docs))
 
 Where to look: this file for what it is and what state it is in,
 [`ARCHITECTURE.md`](ARCHITECTURE.md) for the design and the trade-offs,
@@ -149,7 +149,7 @@ Errors are always `{"error": {"code": 409, "message": "offer_expired"}}`.
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest tests -q      # 24 passed
+python3 -m pytest tests -q      # 33 passed
 ```
 
 What they cover, in the brief's language: roles and 401/403, one error shape,

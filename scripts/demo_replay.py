@@ -3,7 +3,7 @@
 The console makes exactly these calls; this script proves the contract they
 depend on, without a browser. Use it against localhost or against the live URL.
 
-    python3 scripts/demo_replay.py --base https://tomato-live.onrender.com
+    python3 scripts/demo_replay.py --base https://tomato-live-h0we.onrender.com
 """
 import argparse
 import hashlib
