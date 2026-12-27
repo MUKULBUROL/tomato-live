@@ -17,8 +17,6 @@ from fastapi import Depends, Header, HTTPException, Query
 
 from .config import settings
 
-ROLES = {"customer", "restaurant", "rider", "admin"}
-
 
 def _b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")

@@ -1,247 +1,448 @@
 <!doctype html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tomato Live — dispatch console</title>
-<meta name="description" content="Live console for the Tomato Live dispatch and tracking backend: orders, riders, dispatch, tracking, payments and support, all against the real API.">
-<link rel="stylesheet" href="/styles.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232f5d50'/><circle cx='16' cy='16' r='7' fill='%23fbfbfa'/></svg>">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tomato Live</title>
+  <meta name="description" content="Live food delivery dispatch, real-time rider tracking, and grounded order support.">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" type="image/png" href="/logo.png">
 </head>
+
 <body>
-<a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main">Skip to content</a>
 
-<header class="topbar">
-  <div class="brand">
-    <span class="mark" aria-hidden="true"></span>
-    <span class="name">Tomato Live</span>
-    <span class="tag">dispatch console</span>
-  </div>
-  <div class="pulse" id="pulse" aria-live="polite">
-    <span class="dot" id="pulse-dot"></span><span id="pulse-text">checking the API…</span>
-  </div>
-  <button class="btn primary" id="open-demo" type="button">Run the demo</button>
-</header>
+  <header class="topbar">
+    <a class="brand" href="#overview">
+      <img class="brand-mark" src="/logo.png" alt="" width="30" height="30">
+      <span class="brand-name">Tomato Live</span>
+    </a>
 
-<div class="shell">
-  <nav class="nav" aria-label="Sections">
-    <a href="#overview" data-screen="overview" class="nav-item">Overview</a>
-    <a href="#orders" data-screen="orders" class="nav-item">Orders</a>
-    <a href="#riders" data-screen="riders" class="nav-item">Riders</a>
-    <a href="#dispatch" data-screen="dispatch" class="nav-item">Dispatch</a>
-    <a href="#tracking" data-screen="tracking" class="nav-item">Tracking</a>
-    <a href="#payments" data-screen="payments" class="nav-item">Payments</a>
-    <a href="#support" data-screen="support" class="nav-item">Support</a>
-    <a href="#api" data-screen="api" class="nav-item">API</a>
-  </nav>
+    <nav class="topnav" aria-label="Primary">
+      <a href="#overview" data-screen="overview" class="nav-item">Live Ops</a>
+      <a href="#orders" data-screen="orders" class="nav-item">Orders</a>
+      <a href="#riders" data-screen="riders" class="nav-item">Fleet</a>
+      <a href="#tracking" data-screen="tracking" class="nav-item">Track</a>
+      <a href="#support" data-screen="support" class="nav-item">Support</a>
+      <a href="#api" data-screen="api" class="nav-item nav-item-subtle">Developer</a>
+    </nav>
 
-  <main id="main" tabindex="-1">
+    <div class="topbar-right">
+      <div class="connection" id="pulse" role="status" aria-live="polite">
+        <span class="dot" id="pulse-dot"></span>
+        <span id="pulse-text">Connecting</span>
+      </div>
+      <button class="btn btn-primary" id="open-demo" type="button" aria-expanded="false">Run demo</button>
+    </div>
+  </header>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="main" class="container" tabindex="-1">
+
+    <!-- Onboarding banner shown until session actors are created -->
+    <section id="setup-banner" class="setup-banner" hidden>
+      <div class="setup-copy">
+        <h2>Ready to watch live dispatch?</h2>
+        <p>Load a sample kitchen, three nearby riders, and a customer account to place orders, track movement, and chat
+          with support against the real server.</p>
+      </div>
+      <div class="setup-actions">
+        <button class="btn btn-primary" id="quick-start" type="button">Load sample fleet</button>
+        <button class="btn btn-ghost" id="banner-tour" type="button">Guided walkthrough</button>
+      </div>
+    </section>
+
+    <!-- ==================== LIVE OPS (OVERVIEW) ==================== -->
     <section id="screen-overview" class="screen" hidden>
-      <div class="head">
-        <h1>Overview</h1>
-        <p class="sub">Everything on this page is read from the running API. Nothing is simulated.</p>
-      </div>
-      <div class="kpis" id="kpis"></div>
-      <div class="split">
-        <div class="card">
-          <div class="card-head"><h2>Needs a human</h2><span class="hint">ready orders with no rider, and expired offers</span></div>
-          <div id="attention" class="list"></div>
+      <div class="page-head">
+        <div>
+          <h1>Live Operations</h1>
+          <p class="page-sub">Real-time snapshot of orders, riders, and active deliveries.</p>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>Orders</h2><span class="hint" id="orders-count"></span></div>
-          <div id="orders-table" class="table-wrap"></div>
+        <div class="page-actions">
+          <button class="btn" id="btn-new-order-shortcut" type="button">New order</button>
+        </div>
+      </div>
+
+      <div class="kpi-row" id="kpis"></div>
+
+      <div class="grid-main">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Active orders</h2>
+            <span class="meta-count" id="active-count"></span>
+          </div>
+          <div id="active-orders-feed" class="order-feed"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Fleet pulse</h2>
+            <a href="#riders" class="panel-link">Manage fleet</a>
+          </div>
+          <div id="overview-fleet" class="mini-fleet"></div>
+
+          <div class="panel-divider"></div>
+          <div class="panel-head">
+            <h2>Needs attention</h2>
+          </div>
+          <div id="attention" class="attention-list"></div>
         </div>
       </div>
     </section>
 
+    <!-- ==================== ORDERS ==================== -->
     <section id="screen-orders" class="screen" hidden>
-      <div class="head">
-        <h1>Orders</h1>
-        <p class="sub">Creation is idempotent on <code>Idempotency-Key</code>. Only legal transitions are accepted, and an order cannot be accepted before payment succeeds.</p>
-      </div>
-      <div class="split">
-        <div class="card">
-          <div class="card-head"><h2>Place an order</h2></div>
-          <form id="order-form" class="form">
-            <label>Restaurant <select name="restaurant_id" id="restaurant-select"></select></label>
-            <label>Total (INR) <input name="total" type="number" min="1" step="1" value="249"></label>
-            <div class="row">
-              <label>Drop latitude <input name="lat" type="number" step="0.0001" value="12.9750"></label>
-              <label>Drop longitude <input name="lng" type="number" step="0.0001" value="77.6000"></label>
-            </div>
-            <label>Idempotency key <input name="key" value="demo-order-1"></label>
-            <button class="btn primary" type="submit">Create order</button>
-          </form>
-          <div id="order-result" class="wire-slot"></div>
+      <div class="page-head">
+        <div>
+          <h1>Orders</h1>
+          <p class="page-sub">Place a new order and walk it through payment, kitchen prep, pickup, and delivery.</p>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>All orders</h2></div>
-          <div id="orders-table-2" class="table-wrap"></div>
+      </div>
+
+      <div class="grid-orders">
+        <div class="stack">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Place a new order</h2>
+            </div>
+            <form id="order-form" class="form">
+              <div class="field">
+                <label for="restaurant-select">Kitchen</label>
+                <select name="restaurant_id" id="restaurant-select"></select>
+              </div>
+              <div class="field">
+                <label for="order-total">Order total (INR)</label>
+                <input id="order-total" name="total" type="number" min="1" step="1" inputmode="decimal" value="249"
+                  required>
+              </div>
+              <div class="field">
+                <label for="drop-preset">Delivery neighborhood</label>
+                <select id="drop-preset" name="drop_preset">
+                  <option value="12.9750,77.6000">Indiranagar — 650 m away</option>
+                  <option value="12.9785,77.5992">Ulsoor Lake — 900 m away</option>
+                  <option value="12.9668,77.5988">Richmond Town — 700 m away</option>
+                  <option value="12.9722,77.6052">Halasuru Metro — 1.1 km away</option>
+                </select>
+              </div>
+              <details class="advanced-toggle">
+                <summary>Advanced options</summary>
+                <div class="advanced-body">
+                  <div class="field">
+                    <label for="order-key">Duplicate protection key</label>
+                    <input id="order-key" name="key" type="text" placeholder="Leave blank for a unique key">
+                    <span class="field-hint">Reuse the same key to verify duplicate orders are safely merged.</span>
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="drop-lat">Latitude</label>
+                      <input id="drop-lat" name="lat" type="number" step="0.0001" value="12.9750">
+                    </div>
+                    <div class="field">
+                      <label for="drop-lng">Longitude</label>
+                      <input id="drop-lng" name="lng" type="number" step="0.0001" value="77.6000">
+                    </div>
+                  </div>
+                </div>
+              </details>
+              <button class="btn btn-primary btn-block" type="submit">Place order</button>
+            </form>
+            <div id="order-result" class="feedback-slot"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>All orders</h2>
+              <span class="meta-count" id="orders-count"></span>
+            </div>
+            <div id="orders-table" class="table-wrap"></div>
+          </div>
+        </div>
+
+        <div class="panel panel-sticky" id="order-detail-panel">
+          <div class="panel-head">
+            <h2>Order details</h2>
+          </div>
+          <div id="order-detail"></div>
         </div>
       </div>
     </section>
 
+    <!-- ==================== FLEET (RIDERS) ==================== -->
     <section id="screen-riders" class="screen" hidden>
-      <div class="head">
-        <h1>Riders</h1>
-        <p class="sub">A ping updates the position the dispatcher searches. A rider silent for 60 seconds stops being a candidate. Capacity is enforced at assignment.</p>
+      <div class="page-head">
+        <div>
+          <h1>Rider Fleet</h1>
+          <p class="page-sub">Riders stay eligible for dispatch while checking in every 60 seconds. Each rider carries
+            up to 2 active orders.</p>
+        </div>
       </div>
-      <div class="split">
-        <div class="card">
-          <div class="card-head"><h2>Fleet</h2><span class="hint" id="riders-count"></span></div>
+
+      <div class="grid-main">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Riders</h2>
+            <span class="meta-count" id="riders-count"></span>
+          </div>
           <div id="riders-table" class="table-wrap"></div>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>Offers for the selected rider</h2></div>
-          <div id="rider-offers" class="list"></div>
-        </div>
-      </div>
-    </section>
 
-    <section id="screen-dispatch" class="screen" hidden>
-      <div class="head">
-        <h1>Dispatch</h1>
-        <p class="sub">Offers are created by the background worker, never inside the request that made an order ready. Each offer expires after 30 seconds and the order moves to the next nearest rider.</p>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Offers</h2><span class="hint">newest first, from <code>GET /api/riders/{id}/offers</code> and the order timeline</span></div>
-        <div id="offers-table" class="table-wrap"></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Timeline for the selected order</h2></div>
-        <div id="dispatch-timeline" class="list"></div>
-      </div>
-    </section>
-
-    <section id="screen-tracking" class="screen" hidden>
-      <div class="head">
-        <h1>Tracking</h1>
-        <p class="sub">Server-sent events from <code>GET /api/orders/{id}/track</code>: status changes, the rider's position as pings arrive, and an ETA that updates with them.</p>
-      </div>
-      <div class="split wide">
-        <div class="card">
-          <div class="card-head"><h2>Stream</h2><span class="hint" id="stream-state">not connected</span></div>
-          <div class="track-head">
-            <select id="track-select" aria-label="Order to track"></select>
-            <button class="btn" id="track-connect" type="button">Connect</button>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Incoming offers</h2>
           </div>
-          <div id="track-eta" class="eta"></div>
-          <svg id="track-plot" viewBox="0 0 320 200" role="img" aria-label="Rider position relative to pickup and drop"></svg>
-        </div>
-        <div class="card">
-          <div class="card-head"><h2>Events</h2><span class="hint">as they arrive</span></div>
-          <ol id="track-events" class="timeline" aria-live="polite"></ol>
+          <div id="rider-offers" class="stack-sm"></div>
         </div>
       </div>
     </section>
 
-    <section id="screen-payments" class="screen" hidden>
-      <div class="head">
-        <h1>Payments</h1>
-        <p class="sub">The provider signs <code>t=&lt;unix&gt;,v1=&lt;hmac sha256 of "t.raw body"&gt;</code>. A forged signature is rejected, a replayed event id is acknowledged and not applied.</p>
-      </div>
-      <div class="split">
-        <div class="card">
-          <div class="card-head"><h2>Send a webhook</h2></div>
-          <form id="pay-form" class="form">
-            <label>Order <select id="pay-order" name="order_id"></select></label>
-            <label>Event id <input name="event_id" value="evt_demo_1"></label>
-            <label>Amount <input name="amount" type="number" value="249"></label>
-            <label class="check"><input type="checkbox" name="forge"> Forge the signature (to see the 401)</label>
-            <button class="btn primary" type="submit">Send webhook</button>
-          </form>
-          <div id="pay-result" class="wire-slot"></div>
+    <!-- ==================== LIVE TRACKING ==================== -->
+    <section id="screen-tracking" class="screen" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Live Tracking</h1>
+          <p class="page-sub">Follow an order as the rider moves toward pickup and drop-off.</p>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>Why this works</h2></div>
-          <ul class="notes">
-            <li>The signature covers the raw body, so a changed amount invalidates it.</li>
-            <li>The timestamp must be within five minutes, so a captured request cannot be replayed later.</li>
-            <li>The event id is the primary key of the webhook table: a replay answers <code>duplicate</code> and changes nothing.</li>
-            <li>An order only becomes <code>ACCEPTED</code> after <code>payment_status</code> is <code>succeeded</code>.</li>
-          </ul>
+        <div class="track-controls">
+          <select id="track-select" aria-label="Choose an order to track"></select>
+          <button class="btn btn-primary" id="track-connect" type="button">Start tracking</button>
         </div>
       </div>
-    </section>
 
-    <section id="screen-support" class="screen" hidden>
-      <div class="head">
-        <h1>Support</h1>
-        <p class="sub">Answers are rendered from tool results over real order data. Ask about an order that does not exist and the answer says it cannot find it, because inventing a status is the failure this endpoint is designed against.</p>
-      </div>
-      <div class="split">
-        <div class="card">
-          <div class="card-head"><h2>Ask</h2></div>
-          <form id="ask-form" class="form">
-            <label>Order <select id="ask-order" name="order_id"></select></label>
-            <label>Question <input name="question" value="where is my order?"></label>
-            <div class="chips">
-              <button type="button" class="chip" data-q="where is my order?">where is my order?</button>
-              <button type="button" class="chip" data-q="why is it late?">why is it late?</button>
+      <div class="grid-track">
+        <div class="panel">
+          <div class="track-status-bar">
+            <span class="badge-live" id="stream-badge"><span class="dot" id="stream-dot"></span><span
+                id="stream-state">Idle</span></span>
+            <button class="btn btn-sm" id="simulate-step" type="button" hidden>Move rider closer</button>
+          </div>
+
+          <div id="track-progress" class="stepper"></div>
+
+          <div id="track-eta" class="eta-strip"></div>
+
+          <div class="map-frame">
+            <svg id="track-plot" viewBox="0 0 640 340" role="img"
+              aria-label="Live delivery map showing kitchen, rider, and drop-off location"></svg>
+            <div class="map-legend">
+              <span><i class="legend-dot legend-pickup"></i>Kitchen</span>
+              <span><i class="legend-dot legend-rider"></i>Rider</span>
+              <span><i class="legend-dot legend-drop"></i>Drop-off</span>
             </div>
-            <button class="btn primary" type="submit">Ask</button>
-          </form>
-          <div id="ask-result" class="wire-slot"></div>
+          </div>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>Ops: classify the delay</h2><span class="hint">admin only</span></div>
-          <p class="sub">Names the reason from evidence: the recorded reason, the status, or the timeline. Never from a guess.</p>
-          <button class="btn" id="classify" type="button">Classify the selected order</button>
-          <div id="classify-result" class="wire-slot"></div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Delivery updates</h2>
+          </div>
+          <ol id="track-events" class="update-feed" aria-live="polite"></ol>
         </div>
       </div>
     </section>
 
+    <!-- ==================== SUPPORT ==================== -->
+    <section id="screen-support" class="screen" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Order Support</h1>
+          <p class="page-sub">Answers are generated strictly from real order records, timelines, and rider GPS. If an
+            order doesn't exist, support says so.</p>
+        </div>
+      </div>
+
+      <div class="grid-support">
+        <div class="panel chat-panel">
+          <div class="chat-top">
+            <div class="field-inline">
+              <label for="ask-order">Order</label>
+              <select id="ask-order" name="order_id"></select>
+            </div>
+          </div>
+
+          <div id="chat-messages" class="chat-messages" aria-live="polite">
+            <div class="chat-empty">
+              <p>Choose a live check below to pull verified status, rider distance, or delay reason from the backend.
+              </p>
+            </div>
+          </div>
+
+          <div class="quick-prompts">
+            <button type="button" class="btn btn-primary btn-sm chip-action" data-q="Where is my order?">Where is my
+              order?</button>
+            <button type="button" class="btn btn-sm chip-action" data-q="Why is it late?">Why is it late?</button>
+            <button type="button" class="btn btn-sm chip-action" data-fake="true">Test missing order</button>
+          </div>
+          <p class="field-hint" style="margin-top:8px">Answers are composed deterministically from live order, timeline,
+            and GPS tool calls (no LLM guessing).</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>How answers stay honest</h2>
+          </div>
+          <ul class="trust-list">
+            <li><strong>No guessing.</strong> Every sentence is built from live database lookups.</li>
+            <li><strong>Clear delay reasons.</strong> If no rider is nearby, support reports the recorded reason instead
+              of stalling.</li>
+            <li><strong>Safe fallbacks.</strong> Asking about an unknown order ID returns an explicit not-found message.
+            </li>
+          </ul>
+          <div class="panel-divider"></div>
+          <div class="panel-head">
+            <h2>Operations delay check</h2>
+          </div>
+          <p class="field-hint">Classify why the selected order is on time or delayed based on timeline evidence.</p>
+          <button class="btn" id="classify" type="button" style="margin-top:10px">Check delay reason</button>
+          <div id="classify-result" class="feedback-slot"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== DEVELOPER ==================== -->
     <section id="screen-api" class="screen" hidden>
-      <div class="head">
-        <h1>API</h1>
-        <p class="sub">The contract the brief specifies, plus what this deployment reports about itself.</p>
-      </div>
-      <div class="split">
-        <div class="card">
-          <div class="card-head"><h2>Endpoints</h2></div>
-          <table class="table">
-            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Purpose</th></tr></thead>
-            <tbody>
-              <tr><td><span class="method">POST</span></td><td><code>/api/orders</code></td><td>create, idempotent on the header</td></tr>
-              <tr><td><span class="method">POST</span></td><td><code>/api/orders/{id}/status</code></td><td>move the state machine</td></tr>
-              <tr><td><span class="method">GET</span></td><td><code>/api/orders/{id}</code></td><td>read one order</td></tr>
-              <tr><td><span class="method">GET</span></td><td><code>/api/orders/{id}/track</code></td><td>SSE: status, rider, ETA</td></tr>
-              <tr><td><span class="method">POST</span></td><td><code>/api/riders/{id}/location</code></td><td>location ping</td></tr>
-              <tr><td><span class="method">GET</span></td><td><code>/api/riders/{id}/offers</code></td><td>pending offers</td></tr>
-              <tr><td><span class="method">POST</span></td><td><code>/api/riders/{id}/offers/{offer}/accept</code></td><td>accept an offer</td></tr>
-              <tr><td><span class="method">POST</span></td><td><code>/api/payments/webhook</code></td><td>signed provider event</td></tr>
-              <tr><td><span class="method">POST</span></td><td><code>/api/support/ask</code></td><td>grounded answer</td></tr>
-            </tbody>
-          </table>
+      <div class="page-head">
+        <div>
+          <h1>Developer Tools</h1>
+          <p class="page-sub">Inspect webhook signatures, live server health, and the REST / SSE contract.</p>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>This deployment</h2></div>
-          <div id="health-json" class="wire-slot"></div>
-          <p class="links"><a href="/docs">OpenAPI docs</a> · <a href="/healthz">/healthz</a> · <a href="/metrics">/metrics</a></p>
+        <div class="page-actions">
+          <a class="btn" href="/docs" target="_blank" rel="noopener">OpenAPI Docs</a>
+          <a class="btn" href="/healthz" target="_blank" rel="noopener">/healthz</a>
+        </div>
+      </div>
+
+      <div class="grid-main">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Payment webhook tester</h2>
+          </div>
+          <p class="field-hint" style="margin-bottom:12px">Simulates a signed provider event
+            (<code>t=&lt;unix&gt;,v1=&lt;hmac&gt;</code>) against <code>POST /api/payments/webhook</code>.</p>
+          <form id="pay-form" class="form">
+            <div class="field">
+              <label for="pay-order">Order</label>
+              <select id="pay-order" name="order_id"></select>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="pay-event-id">Event ID</label>
+                <input id="pay-event-id" name="event_id" value="evt_demo_1">
+              </div>
+              <div class="field">
+                <label for="pay-amount">Amount (INR)</label>
+                <input id="pay-amount" name="amount" type="number" inputmode="decimal" value="249">
+              </div>
+            </div>
+            <label class="check-row"><input type="checkbox" name="forge"> Send with an invalid signature (expect
+              401)</label>
+            <button class="btn btn-primary" type="submit">Send signed webhook</button>
+          </form>
+          <div id="pay-result" class="feedback-slot"></div>
+        </div>
+
+        <div class="stack">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Server health</h2>
+            </div>
+            <div id="health-json" class="feedback-slot"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Endpoints</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="table compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Method</th>
+                    <th scope="col">Path</th>
+                    <th scope="col">Purpose</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="http-tag">POST</span></td>
+                    <td><code>/api/orders</code></td>
+                    <td>Idempotent order creation</td>
+                  </tr>
+                  <tr>
+                    <td><span class="http-tag">POST</span></td>
+                    <td><code>/api/orders/{id}/status</code></td>
+                    <td>Guarded state transitions</td>
+                  </tr>
+                  <tr>
+                    <td><span class="http-tag">GET</span></td>
+                    <td><code>/api/orders/{id}/track</code></td>
+                    <td>Live SSE tracking stream</td>
+                  </tr>
+                  <tr>
+                    <td><span class="http-tag">POST</span></td>
+                    <td><code>/api/riders/{id}/location</code></td>
+                    <td>Rider GPS ping</td>
+                  </tr>
+                  <tr>
+                    <td><span class="http-tag">GET</span></td>
+                    <td><code>/api/riders/{id}/offers</code></td>
+                    <td>Pending dispatch offers</td>
+                  </tr>
+                  <tr>
+                    <td><span class="http-tag">POST</span></td>
+                    <td><code>/api/riders/{id}/offers/{offer}/accept</code></td>
+                    <td>Atomic offer accept</td>
+                  </tr>
+                  <tr>
+                    <td><span class="http-tag">POST</span></td>
+                    <td><code>/api/payments/webhook</code></td>
+                    <td>HMAC-verified payment webhook</td>
+                  </tr>
+                  <tr>
+                    <td><span class="http-tag">POST</span></td>
+                    <td><code>/api/support/ask</code></td>
+                    <td>Grounded order support</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
     </section>
+
   </main>
-</div>
 
-<div id="scrim" class="scrim" hidden></div>
+  <div id="scrim" class="scrim" hidden></div>
 
-<aside id="demo" class="drawer" hidden aria-labelledby="demo-title" role="dialog" aria-modal="false">
-  <div class="drawer-head">
-    <div>
-      <h2 id="demo-title">See every feature in about a minute</h2>
-      <p class="sub">Eight steps, each one a real call to this API. The request and the response are shown as they happen.</p>
+  <aside id="demo" class="drawer" hidden aria-labelledby="demo-title" role="dialog" aria-modal="false">
+    <div class="drawer-head">
+      <div>
+        <h2 id="demo-title">Guided demo</h2>
+        <p class="drawer-sub">Walks through every section live so you can watch each order, dispatch, tracking, and
+          support update happen in real time.</p>
+      </div>
+      <button class="icon-btn" id="close-demo" type="button" aria-label="Close guided demo">&times;</button>
     </div>
-    <button class="icon" id="close-demo" type="button" aria-label="Close the demo">×</button>
-  </div>
-  <div class="drawer-actions">
-    <button class="btn primary" id="run-demo" type="button">Run the demo</button>
-    <button class="btn" id="reset-demo" type="button">Start over</button>
-  </div>
-  <ol id="demo-steps" class="steps" aria-live="polite"></ol>
-</aside>
+    <div class="demo-progress-wrap" id="demo-progress-wrap" hidden>
+      <div class="demo-progress-meta">
+        <span id="demo-progress-label">Ready</span>
+        <span id="demo-progress-count">0 / 8</span>
+      </div>
+      <div class="demo-progress-track">
+        <div class="demo-progress-fill" id="demo-progress-fill"></div>
+      </div>
+    </div>
+    <div class="drawer-actions">
+      <button class="btn btn-primary" id="run-demo" type="button">Run live demo</button>
+      <button class="btn" id="reset-demo" type="button">Reset</button>
+    </div>
+    <ol id="demo-steps" class="steps" aria-live="polite"></ol>
+  </aside>
 
-<script type="module" src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
+
 </html>

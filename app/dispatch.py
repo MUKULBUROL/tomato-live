@@ -88,13 +88,6 @@ class Dispatcher:
             self._order_locks[order_id] = lock
         return lock
 
-    def active_orders(self, rider_id: str) -> int:
-        row = db.one(
-            f"SELECT COUNT(*) AS n FROM orders WHERE rider_id = ? AND status IN ({','.join('?' * len(ACTIVE_STATES))})",
-            (rider_id, *ACTIVE_STATES),
-        )
-        return int(row["n"]) if row else 0
-
     def available_riders(self, lat: float, lng: float, exclude: set[str]) -> list[tuple[str, float]]:
         now = time.time()
         rows = db.query("SELECT id, capacity, last_ping FROM riders")
@@ -272,9 +265,6 @@ class Dispatcher:
             self._loop.call_soon_threadsafe(event.set)
         self.publish_order(order["id"], "rider_assigned", rider_id=rider_id, offer_id=offer_id)
         return dict(assigned)
-
-    def release_rider(self, rider_id: str) -> None:
-        self._order_locks.pop(rider_id, None)
 
 
 dispatcher = Dispatcher()

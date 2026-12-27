@@ -142,15 +142,6 @@ def execute(sql: str, params: tuple = ()) -> None:
         conn.commit()
 
 
-def executemany(sql: str, rows: list[tuple]) -> None:
-    if not rows:
-        return
-    conn = connect()
-    with _lock:
-        conn.executemany(sql, rows)
-        conn.commit()
-
-
 @contextlib.contextmanager
 def transaction():
     """Hold the SQLite lock across a read-check-write sequence."""

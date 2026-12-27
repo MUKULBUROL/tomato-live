@@ -46,14 +46,6 @@ class RiderIndex:
             self._grid.setdefault(cell, set()).add(rider_id)
             self._pos[rider_id] = (lat, lng, at)
 
-    def remove(self, rider_id: str) -> None:
-        with self._lock:
-            previous = self._pos.pop(rider_id, None)
-            if previous:
-                cell = _cell(previous[0], previous[1])
-                if cell in self._grid:
-                    self._grid[cell].discard(rider_id)
-
     def position(self, rider_id: str) -> tuple[float, float, float] | None:
         with self._lock:
             return self._pos.get(rider_id)
